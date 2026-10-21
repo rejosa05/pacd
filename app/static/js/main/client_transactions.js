@@ -498,8 +498,8 @@ const ACTION_STYLES = {
 
 
 const ACTION_HANDLERS = {
-  view: (clientId) => `openViewModal(${clientId})`,
-  edit: (clientId) => `openEditModal(${clientId})`,
+  view: (id) => `openViewModal(${id})`,
+  edit: (id) => `openEditModal(${id})`,
   serve: (id) => `openServeModal(${id})`,
   serving: (id) => `openServingModal(${id})`,
   forward: (id) => `openForwardModal(${id})`,
