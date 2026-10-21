@@ -82,7 +82,7 @@ urlpatterns = [
         name="serving_client",
     ),
     path(
-        "api/client/<int:client_id>/skip/",
+        "api/client/<int:record_id>/skip/",
         client_transactions.skip_client,
         name="skip_client",
     ),

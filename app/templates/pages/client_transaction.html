@@ -156,7 +156,8 @@
         <p id="skipMessage" class="text-sm text-gray-500 dark:text-gray-400 mt-1">
             This client will be marked as skipped and moved to the end of the queue. They may need to re-register at the kiosk if they don't return in time.
         </p>
-        <input type="hidden" id="skipQueueNo">
+        <input type="hidden" id="clientId">
+        <input type="hidden" id="transactionId">
         <div class="flex gap-3 mt-6">
             <button type="button" onclick="hideModal('skipModal')" class="flex-1 py-2.5 rounded-lg border border-gray-300 dark:border-gray-600 text-gray-600 dark:text-gray-300 text-sm font-medium hover:bg-gray-50 dark:hover:bg-gray-700">Cancel</button>
             <button type="button" onclick="confirmSkipClient()" class="flex-1 py-2.5 rounded-lg bg-rose-600 text-white text-sm font-medium hover:bg-rose-700">Yes, Skip</button>

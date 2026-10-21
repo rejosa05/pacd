@@ -241,11 +241,10 @@ function renderPagination() {
           class="
             flex h-8 items-center justify-center border
             border-gray-300 px-3 leading-tight
-            ${
-              isActive
-                ? "bg-blue-50 text-blue-600 hover:bg-blue-100 hover:text-blue-700 dark:border-gray-700 dark:bg-gray-700 dark:text-white"
-                : "bg-white text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white"
-            }
+            ${isActive
+        ? "bg-blue-50 text-blue-600 hover:bg-blue-100 hover:text-blue-700 dark:border-gray-700 dark:bg-gray-700 dark:text-white"
+        : "bg-white text-gray-500 hover:bg-gray-100 hover:text-gray-700 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:hover:bg-gray-700 dark:hover:text-white"
+      }
           "
         >
           ${i}
@@ -497,14 +496,16 @@ const ACTION_STYLES = {
   skip: "hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-900/30 dark:hover:text-red-300",
 };
 
+
 const ACTION_HANDLERS = {
-  view: (id) => `openViewModal(${id})`,
-  edit: (id) => `openEditModal(${id})`,
+  view: (clientId) => `openViewModal(${clientId})`,
+  edit: (clientId) => `openEditModal(${clientId})`,
   serve: (id) => `openServeModal(${id})`,
   serving: (id) => `openServingModal(${id})`,
   forward: (id) => `openForwardModal(${id})`,
   repeat: (id) => `openRepeatModal(${id})`,
-  skip: (id) => `openSkipModal(${id})`,
+  skip: (clientId, transactionId) =>
+    `openSkipModal(${JSON.stringify(clientId)}, ${JSON.stringify(transactionId)})`,
 };
 
 const ACTION_LABELS = {
@@ -517,23 +518,28 @@ const ACTION_LABELS = {
   skip: "Skip",
 };
 
-function actionBtn(type, clientId) {
-  return `<button type="button" title="${ACTION_LABELS[type]}" onclick="${ACTION_HANDLERS[type](clientId)}"
-      class="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition ${ACTION_STYLES[type]}">${ACTION_ICONS[type]}</button>`;
-}
+function actionBtn(type, clientId, transactionId = null) {
+  const handler = ACTION_HANDLERS[type];
 
-/* =====================================================
-   ROLE + STATUS AWARE ACTION BUTTONS
-   See the ROLE-BASED ACCESS block above for the exact matrix.
-===================================================== */
+  if (!handler) return "";
+
+  return `
+    <button
+      type="button" title="${ACTION_LABELS[type]}"
+      onclick="${handler(clientId, transactionId)}"
+      class="flex h-8 w-8 items-center justify-center rounded-lg text-gray-400 transition ${ACTION_STYLES[type]}"
+    >
+      ${ACTION_ICONS[type]}
+    </button>
+  `;
+}
 
 function buildActionButtons(client, transaction) {
   const status = transaction?.status || "Waiting";
   console.log(status);
-  const buttons = []; // View is always visible, all roles, all statuses
+  const buttons = [];
 
   if (IS_SUPER_ADMIN) {
-    // Super Admin: every button, every status — no restrictions
     buttons.push(actionBtn("view", client.id));
     buttons.push(actionBtn("edit", client.id));
     buttons.push(actionBtn("serve", client.id));
@@ -552,7 +558,6 @@ function buildActionButtons(client, transaction) {
       buttons.push(actionBtn("forward", client.id));
       buttons.push(actionBtn("skip", client.id));
     } else {
-      // Once the status has moved on (Serving / Forwarded / Skipped / Approved)
       buttons.push(actionBtn("view", client.id));
       buttons.push(actionBtn("repeat", client.id));
       buttons.push(actionBtn("edit", client.id));
@@ -563,19 +568,15 @@ function buildActionButtons(client, transaction) {
   if (IS_STAFF) {
     if (status === "Forwarded") {
       buttons.push(actionBtn("serving", transaction?.transaction_id));
-      buttons.push(actionBtn("skip", transaction?.transaction_id));
+      buttons.push(actionBtn("skip", client.id, transaction?.transaction_id));
     } else if (status === "Serving") {
       buttons.push(actionBtn("serve", transaction?.transaction_id));
-      buttons.push(actionBtn("skip", client.id));
+      buttons.push(actionBtn("skip", client.id, transaction?.transaction_id));
     } else {
       buttons.push(actionBtn("view", transaction?.transaction_id));
-      // buttons.push(actionBtn("edit", transaction?.transaction_id));
     }
-    // Any other status (Waiting / Skipped / Approved) -> View only
     return buttons.join("");
   }
-
-  // Unknown/unset role -> View only, safest default
   return buttons.join("");
 }
 
@@ -1633,17 +1634,27 @@ async function loadAvailableServices() {
     updateServeFlow();
   }
 }
+
 // ---------- Skip ----------
-function openSkipModal(clientId) {
-  document.getElementById("skipQueueNo").value = clientId;
+function openSkipModal(clientId, transactionId = "") {
+  document.getElementById("clientId").value = clientId ?? "";
+  document.getElementById("transactionId").value = transactionId ?? "";
   showModal("skipModal");
 }
 
 async function confirmSkipClient() {
-  const clientId = document.getElementById("skipQueueNo").value;
+  const clientId = document.getElementById("clientId").value;
+  const transactionId = document.getElementById("transactionId").value;
+
+  const recordId = IS_STAFF ? transactionId : clientId;
+
+  if (!recordId) {
+    notify("Missing client or transaction ID.");
+    return;
+  }
 
   try {
-    const res = await fetch(`api/client/${clientId}/skip/`, {
+    const res = await fetch(`api/client/${recordId}/skip/`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",

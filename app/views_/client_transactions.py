@@ -607,34 +607,51 @@ def serving_client(request, client_id):
 # ============================================================
 @login_required
 @require_http_methods(["POST"])
-def skip_client(request, client_id):
-    try:
-        client = ClientDetails.objects.get(pk=client_id)
-
-    except ClientDetails.DoesNotExist:
-        return JsonResponse(
-            {"success": False, "error": "Wala nakit-i ang client."}, status=404
-        )
-    print(client_id)
+def skip_client(request, record_id):
     profile = request.user.account_profile
     role = profile.role.lower()
 
-    if role == "staff":
-        transaction = TransactionLog.objects.get(id=client_id, client_id=client.id)
-        transaction.action = "Skipped"
-        transaction.transaction_status = "Skipped"
-        transaction.process_owner = request.user
-        transaction.save()
-    else:
-        TransactionLog.objects.create(
-            client=client,
-            action="Skipped",
-            transaction_status="Skipped",
-            process_owner=request.user,
-        )
+    try:
+        if role == "staff":
+            transaction = TransactionLog.objects.select_related(
+                "client"
+            ).get(id=record_id)
+            recordId = f"TXN{datetime.now():%Y}-{transaction.id:04d}"
+            client = transaction.client
+            transaction.action = "Skipped"
+            transaction.transaction_status = "Skipped"
+            transaction.process_owner = request.user
+            transaction.save()
+        else:
+            client = ClientDetails.objects.get(pk=record_id)
+            recordId = f"CID-{client.id:04d}"
+            transaction = None
+            TransactionLog.objects.create(
+                client=client,
+                action="Skipped",
+                transaction_status="Skipped",
+                process_owner=request.user,
+            )
 
-    client.client_status = "Skipped"
-    client.save()
+        client.client_status = "Skipped"
+        client.save(update_fields=["client_status"])
+
+    except (ClientDetails.DoesNotExist, TransactionLog.DoesNotExist):
+        return JsonResponse(
+            {"success": False, "error": "Client or transaction not found."},
+            status=404,
+        )
+   
+    log_activity(
+            user=request.user,
+            action="Skip",
+            module="TransactionLog",
+            description=f"Skipped #{recordId}",
+            client=client,
+            transaction=transaction,
+            ip_address=request.META.get("REMOTE_ADDR"),
+        )
+    
 
     channel_layer = get_channel_layer()
     async_to_sync(channel_layer.group_send)(
