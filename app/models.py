@@ -1,4 +1,6 @@
-from django.db import models
+from asgiref.sync import async_to_sync
+from channels.layers import get_channel_layer
+from django.db import models, transaction
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.db.models.signals import pre_save, post_save, post_delete
@@ -316,3 +318,20 @@ class ActivityLog(models.Model):
 
     def __str__(self):
         return f"{self.user} - {self.action} - {self.created_at}"
+
+
+def _broadcast_dashboard_update():
+    channel_layer = get_channel_layer()
+    async_to_sync(channel_layer.group_send)(
+        "dashboard",
+        {"type": "dashboard_update"},
+    )
+
+
+@receiver(post_save, sender=ClientDetails)
+@receiver(post_delete, sender=ClientDetails)
+@receiver(post_save, sender=TransactionLog)
+@receiver(post_delete, sender=TransactionLog)
+def notify_dashboard_of_data_change(sender, **kwargs):
+    if sender in (ClientDetails, TransactionLog) and kwargs.get("instance") is not None:
+        transaction.on_commit(_broadcast_dashboard_update)

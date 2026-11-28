@@ -37,8 +37,10 @@
                             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 18.75a60.07 60.07 0 0115.797 2.101c.727.198 1.453-.342 1.453-1.096V18.75M3.75 4.5v.75A.75.75 0 013 6h-.75m0 0v-.375c0-.621.504-1.125 1.125-1.125H20.625c.621 0 1.125.504 1.125 1.125v.375M3.75 4.5v6.75a.75.75 0 01-.75.75H2.25m1.5-1.5h6.75a.75.75 0 00.75-.75V4.5m0 6.75v.75a.75.75 0 01-.75.75h-.75m0 0h-6a.75.75 0 01-.75-.75v-.75m0 0v-6.75a.75.75 0 01.75-.75h.75m6 6.75l-3-3m0 0l-3 3m3-3v6"/></svg>
                         </span>
                     </div>
-                    <p class="text-2xl font-bold text-gray-900 dark:text-white mt-2">1,284</p>
-                    <p class="text-xs text-green-600 dark:text-green-400 mt-1">↑ 12% from last week</p>
+                    <p id="dashboard-total-transactions" class="text-2xl font-bold text-gray-900 dark:text-white mt-2">{{ dashboard_data.totals.transactions }}</p>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                        {% if request.user.account_profile.role == "STAFF" %}Transactions in your unit{% else %}All transactions in the database{% endif %}
+                    </p>
                 </div>
 
                 <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-5">
@@ -48,30 +50,32 @@
                             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.38 9.38 0 002.625.372 9.337 9.337 0 004.121-.952 4.125 4.125 0 00-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.318 12.318 0 018.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0111.964-3.07M12 6.375a3.375 3.375 0 11-6.75 0 3.375 3.375 0 016.75 0zm8.25 2.25a2.625 2.625 0 11-5.25 0 2.625 2.625 0 015.25 0z"/></svg>
                         </span>
                     </div>
-                    <p class="text-2xl font-bold text-gray-900 dark:text-white mt-2">842</p>
-                    <p class="text-xs text-green-600 dark:text-green-400 mt-1">↑ 5% from last week</p>
+                    <p id="dashboard-total-clients" class="text-2xl font-bold text-gray-900 dark:text-white mt-2">{{ dashboard_data.totals.clients }}</p>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                        {% if request.user.account_profile.role == "STAFF" %}Clients with transactions in your unit{% else %}Clients registered at the kiosk{% endif %}
+                    </p>
                 </div>
 
                 <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-5">
                     <div class="flex items-center justify-between">
-                        <p class="text-sm text-gray-500 dark:text-gray-400">In Queue Now</p>
+                        <p class="text-sm text-gray-500 dark:text-gray-400">Completed Transactions</p>
                         <span class="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 flex items-center justify-center">
                             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 6.75h12M8.25 12h12m-12 5.25h12M3.75 6.75h.007v.008H3.75V6.75zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zM3.75 12h.007v.008H3.75V12zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0zm-.375 5.25h.007v.008H3.75v-.008zm.375 0a.375.375 0 11-.75 0 .375.375 0 01.75 0z"/></svg>
                         </span>
                     </div>
-                    <p class="text-2xl font-bold text-gray-900 dark:text-white mt-2">18</p>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Across 6 active windows</p>
+                    <p id="dashboard-completed-transactions" class="text-2xl font-bold text-gray-900 dark:text-white mt-2">{{ dashboard_data.totals.completed }}</p>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Transactions marked Served</p>
                 </div>
 
                 <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-5">
                     <div class="flex items-center justify-between">
-                        <p class="text-sm text-gray-500 dark:text-gray-400">Avg. Wait Time</p>
+                        <p class="text-sm text-gray-500 dark:text-gray-400">Total Serving</p>
                         <span class="w-8 h-8 rounded-lg bg-rose-50 dark:bg-rose-900/30 text-rose-600 dark:text-rose-400 flex items-center justify-center">
                             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
                         </span>
                     </div>
-                    <p class="text-2xl font-bold text-gray-900 dark:text-white mt-2">7 min</p>
-                    <p class="text-xs text-red-600 dark:text-red-400 mt-1">↑ 2 min from yesterday</p>
+                    <p id="dashboard-serving-transactions" class="text-2xl font-bold text-gray-900 dark:text-white mt-2">{{ dashboard_data.totals.serving }}</p>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mt-1">Transactions currently being served</p>
                 </div>
             </div>
 
@@ -82,8 +86,8 @@
                 <div class="lg:col-span-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-5">
                     <div class="flex items-center justify-between mb-4">
                         <div>
-                            <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Transactions This Week</h3>
-                            <p class="text-xs text-gray-500 dark:text-gray-400">Daily completed transactions</p>
+                            <h3 class="text-sm font-semibold text-gray-900 dark:text-white">Transactions: Last 7 Days (Today First)</h3>
+                            <p class="text-xs text-gray-500 dark:text-gray-400">Total transactions per date</p>
                         </div>
                     </div>
                     <div id="transactions-chart"></div>
@@ -91,8 +95,8 @@
 
                 <!-- Queue status donut -->
                 <div class="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-5">
-                    <h3 class="text-sm font-semibold text-gray-900 dark:text-white mb-1">Queue Status</h3>
-                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">Current window activity</p>
+                    <h3 class="text-sm font-semibold text-gray-900 dark:text-white mb-1">Transaction Status</h3>
+                    <p class="text-xs text-gray-500 dark:text-gray-400 mb-4">Transactions by current status</p>
                     <div id="queue-donut"></div>
                 </div>
             </div>
@@ -113,43 +117,20 @@
                                 <th scope="col" class="px-6 py-3">Time</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-gray-100 dark:divide-gray-700">
+                        <tbody id="dashboard-recent-transactions" class="divide-y divide-gray-100 dark:divide-gray-700">
+                            {% for item in dashboard_data.recent %}
                             <tr class="bg-white dark:bg-gray-800">
-                                <td class="px-6 py-3 font-medium text-gray-900 dark:text-white">A-042</td>
-                                <td class="px-6 py-3">Window 3</td>
-                                <td class="px-6 py-3">Maria Santos</td>
-                                <td class="px-6 py-3">
-                                    <span class="bg-yellow-100 text-yellow-800 text-xs font-medium px-2.5 py-1 rounded-full dark:bg-yellow-900/30 dark:text-yellow-400">Serving</span>
-                                </td>
-                                <td class="px-6 py-3">2 min ago</td>
+                                <td class="px-6 py-3 font-medium text-gray-900 dark:text-white">{{ item.queue_no }}</td>
+                                <td class="px-6 py-3">{{ item.window }}</td>
+                                <td class="px-6 py-3">{{ item.client }}</td>
+                                <td class="px-6 py-3">{{ item.status }}</td>
+                                <td class="px-6 py-3">{{ item.created_at }}</td>
                             </tr>
+                            {% empty %}
                             <tr class="bg-white dark:bg-gray-800">
-                                <td class="px-6 py-3 font-medium text-gray-900 dark:text-white">A-041</td>
-                                <td class="px-6 py-3">Window 1</td>
-                                <td class="px-6 py-3">Pedro Reyes</td>
-                                <td class="px-6 py-3">
-                                    <span class="bg-green-100 text-green-800 text-xs font-medium px-2.5 py-1 rounded-full dark:bg-green-900/30 dark:text-green-400">Completed</span>
-                                </td>
-                                <td class="px-6 py-3">5 min ago</td>
+                                <td class="px-6 py-3 text-center" colspan="5">No transactions yet.</td>
                             </tr>
-                            <tr class="bg-white dark:bg-gray-800">
-                                <td class="px-6 py-3 font-medium text-gray-900 dark:text-white">A-040</td>
-                                <td class="px-6 py-3">Window 5</td>
-                                <td class="px-6 py-3">Ana Cruz</td>
-                                <td class="px-6 py-3">
-                                    <span class="bg-green-100 text-green-800 text-xs font-medium px-2.5 py-1 rounded-full dark:bg-green-900/30 dark:text-green-400">Completed</span>
-                                </td>
-                                <td class="px-6 py-3">9 min ago</td>
-                            </tr>
-                            <tr class="bg-white dark:bg-gray-800">
-                                <td class="px-6 py-3 font-medium text-gray-900 dark:text-white">A-039</td>
-                                <td class="px-6 py-3">Window 2</td>
-                                <td class="px-6 py-3">Jose Ramos</td>
-                                <td class="px-6 py-3">
-                                    <span class="bg-red-100 text-red-800 text-xs font-medium px-2.5 py-1 rounded-full dark:bg-red-900/30 dark:text-red-400">No Show</span>
-                                </td>
-                                <td class="px-6 py-3">14 min ago</td>
-                            </tr>
+                            {% endfor %}
                         </tbody>
                     </table>
                 </div>
@@ -159,6 +140,13 @@
     </div>
 </div>
 
+{{ dashboard_data|json_script:"dashboard-data" }}
+<script>
+    window.dashboardConfig = {
+        apiUrl: "{% url 'dashboard_data_api' %}",
+        websocketUrl: (window.location.protocol === "https:" ? "wss://" : "ws://") + window.location.host + "/ws/dashboard/"
+    };
+</script>
 <script src="{% static 'js/main/index.js' %}"></script>
 <script src="{% static 'js/main/chart.js' %}"></script>
 {% endblock %}

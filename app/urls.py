@@ -94,6 +94,11 @@ urlpatterns = [
         name="available_services_api",
     ),
     path("dashboard", dashboard.dashboard_page, name="dashboard"),
+    path(
+        "api/dashboard/",
+        dashboard.dashboard_data_api,
+        name="dashboard_data_api",
+    ),
     path("", loginViews.loginView, name="index"),
     path(
         "api/organizations/",
