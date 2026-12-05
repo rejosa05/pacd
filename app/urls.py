@@ -99,6 +99,7 @@ urlpatterns = [
         dashboard.dashboard_data_api,
         name="dashboard_data_api",
     ),
+    path("performance", dashboard.performance_page, name="performance"),
     path("", loginViews.loginView, name="index"),
     path(
         "api/organizations/",

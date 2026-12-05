@@ -129,6 +129,165 @@ class DashboardDataTests(TestCase):
         )
 
 
+@override_settings(
+    STORAGES={
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+        },
+    }
+)
+class PerformancePageTests(TestCase):
+    def setUp(self):
+        user = User.objects.create_user(username="performance-admin")
+        AccountDetails.objects.create(user=user, role="SUPER_ADMIN")
+        self.user = user
+        self.owner_one = User.objects.create_user(
+            username="process-owner-one", first_name="Owner", last_name="One"
+        )
+        self.owner_two = User.objects.create_user(
+            username="process-owner-two", first_name="Owner", last_name="Two"
+        )
+        self.client_one = ClientDetails.objects.create(
+            client_firstname="Client", client_lastname="One"
+        )
+        self.client_two = ClientDetails.objects.create(
+            client_firstname="Client", client_lastname="Two"
+        )
+
+    def create_transaction(self, client, status, created_at, process_owner=None):
+        transaction = TransactionLog.objects.create(
+            client=client,
+            action="Served" if status == "Served" else "Serving",
+            transaction_status=status,
+            process_owner=process_owner,
+        )
+        TransactionLog.objects.filter(pk=transaction.pk).update(created_at=created_at)
+        return transaction
+
+    def test_filters_served_transactions_by_date_and_process_owner(self):
+        today = timezone.localdate()
+        self.create_transaction(
+            self.client_one,
+            "Served",
+            timezone.now() - timedelta(days=2),
+            self.owner_one,
+        )
+        self.create_transaction(
+            self.client_one,
+            "Served",
+            timezone.now() - timedelta(days=8),
+            self.owner_one,
+        )
+        self.create_transaction(
+            self.client_two,
+            "Served",
+            timezone.now() - timedelta(days=2),
+            self.owner_two,
+        )
+        self.create_transaction(
+            self.client_one,
+            "Serving",
+            timezone.now() - timedelta(days=1),
+            self.owner_one,
+        )
+        self.create_transaction(
+            self.client_one,
+            "Served",
+            timezone.now() - timedelta(days=30),
+            self.owner_one,
+        )
+        self.client.force_login(self.user)
+
+        response = self.client.get(
+            reverse("performance"),
+            {
+                "start_date": (today - timedelta(days=14)).isoformat(),
+                "end_date": today.isoformat(),
+                "process_owner": self.owner_one.pk,
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["total_served"], 2)
+        self.assertEqual(response.context["owners_ranked"], 1)
+        self.assertEqual(response.context["rows"][0]["process_owner"], "Owner One")
+        self.assertEqual(response.context["rows"][0]["served"], 2)
+
+    def test_shows_only_top_ten_owners_ordered_by_served_count(self):
+        now = timezone.now()
+        for owner_number in range(1, 13):
+            owner = User.objects.create_user(
+                username=f"owner-{owner_number:02d}",
+                first_name="Owner",
+                last_name=f"{owner_number:02d}",
+            )
+            for _ in range(owner_number):
+                self.create_transaction(
+                    self.client_one, "Served", now, process_owner=owner
+                )
+        self.client.force_login(self.user)
+
+        response = self.client.get(reverse("performance"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["total_served"], 78)
+        self.assertEqual(response.context["owners_ranked"], 10)
+        self.assertEqual(
+            [row["served"] for row in response.context["rows"]],
+            list(range(12, 2, -1)),
+        )
+
+    def test_staff_only_sees_transactions_in_their_unit(self):
+        division = Division.objects.create(name="Performance Division")
+        other_division = Division.objects.create(name="Other Performance Division")
+        unit = Unit.objects.create(name="Performance Unit")
+        other_unit = Unit.objects.create(name="Other Performance Unit")
+        staff_user = User.objects.create_user(username="performance-staff")
+        AccountDetails.objects.create(
+            user=staff_user, role="STAFF", division=division, unit=unit
+        )
+        TransactionLog.objects.create(
+            client=self.client_one,
+            action="Served",
+            transaction_status="Served",
+            forwarded_division=division,
+            forwarded_unit=unit,
+            process_owner=self.owner_one,
+        )
+        TransactionLog.objects.create(
+            client=self.client_two,
+            action="Served",
+            transaction_status="Served",
+            forwarded_division=other_division,
+            forwarded_unit=other_unit,
+            process_owner=self.owner_two,
+        )
+        self.client.force_login(staff_user)
+
+        response = self.client.get(reverse("performance"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["total_served"], 1)
+        self.assertEqual(response.context["owners_ranked"], 1)
+
+    def test_reversed_date_range_shows_validation_error(self):
+        today = timezone.localdate()
+        self.client.force_login(self.user)
+
+        response = self.client.get(
+            reverse("performance"),
+            {
+                "start_date": today.isoformat(),
+                "end_date": (today - timedelta(days=1)).isoformat(),
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["total_served"], 0)
+        self.assertIn("end_date", response.context["filter_form"].errors)
+
+
 class ActivityLogsPageTests(TestCase):
     @override_settings(
         STORAGES={
