@@ -44,6 +44,24 @@
         height: 38vh;
     }
 
+    .display-content {
+        display: grid;
+        grid-template-columns: minmax(240px, 1fr) 3fr;
+        gap: 15px;
+        height: calc(100vh - 120px);
+        min-height: 500px;
+        padding: 0 15px 15px;
+        box-sizing: border-box;
+    }
+
+    .display-main {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        min-width: 0;
+        min-height: 0;
+    }
+
     /* LANES */
     .lane {
         flex: 1;
@@ -135,11 +153,15 @@
 
     /* SERVING */
     .serving {
+        display: flex;
+        flex-direction: column;
         font-family: Arial, Helvetica, sans-serif;
         font-weight: 800;
         background: #037a29;
         color: black;
         font-size: 2vw;
+        flex: 1;
+        min-height: 0;
     }
 
     .serving h2 {
@@ -151,13 +173,78 @@
 
     .windows {
         display: grid;
-        grid-template-columns: repeat(4, 1fr);
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 15px;
+        flex: 1;
+        min-height: 0;
+        min-width: 0;
+    }
+
+    .forwarded-panel {
+        border: 3px solid #004d40;
+        border-radius: 8px;
+        overflow: hidden;
+        background: #fff2bf;
+        display: flex;
+        flex-direction: column;
+        min-height: 0;
+    }
+
+    .forwarded-header {
+        background: #004d40;
+        color: white;
+        text-align: center;
+        font-size: clamp(24px, 2.2vw, 36px);
+        font-weight: bold;
+        letter-spacing: 2px;
+        padding: 14px 10px;
+    }
+
+    .forwarded-body {
+        color: #243028;
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        padding: 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+    }
+
+    .forwarded-unit-card {
+        background: #fff;
+        border-left: 6px solid #037a29;
+        border-radius: 6px;
+        padding: 10px 14px;
+    }
+
+    .forwarded-unit-title {
+        font-size: clamp(18px, 1.6vw, 26px);
+        font-weight: bold;
+        margin-bottom: 8px;
+        color: #004d40;
+    }
+
+    .forwarded-queues {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .forwarded-item {
+        background: #fff2bf;
+        border-radius: 5px;
+        padding: 7px 14px;
+        font-size: clamp(28px, 2.4vw, 40px);
+        font-weight: 800;
     }
 
     /* CARD */
     .window-card {
         overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
     }
 
     /* HEADER (TITLE) */
@@ -176,20 +263,52 @@
         padding: 5px;
         text-align: center;
         display: flex;
-        align-items: center;
-        display: flex;
         flex-direction: column;
+        align-items: stretch;
         gap: 8px;
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
     }
 
-    .clients-list {
-        display: block;
+    .serving-unit-card {
         width: 100%;
-        padding: 8px 12px;
+        max-width: 100%;
         box-sizing: border-box;
+        flex: 0 0 auto;
+        min-width: 0;
+        background: #fff;
+        border-left: 4px solid #037a29;
+        border-radius: 6px;
+        padding: 8px;
     }
 
-   
+    .serving-unit-title {
+        font-size: clamp(15px, 1.1vw, 21px);
+        font-weight: bold;
+        color: #004d40;
+        overflow-wrap: anywhere;
+        margin-bottom: 6px;
+    }
+
+    .serving-queues {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        min-width: 0;
+        gap: 6px;
+    }
+
+    .serving-queue {
+        max-width: 100%;
+        box-sizing: border-box;
+        background: #fff2bf;
+        border-radius: 5px;
+        padding: 5px 9px;
+        font-size: clamp(20px, 1.7vw, 30px);
+        font-weight: 800;
+        overflow-wrap: anywhere;
+    }
 
     /* ANIMATION */
     @keyframes popIn {
@@ -216,6 +335,18 @@
             flex-direction: column;
             height: auto;
         }
+        .display-content {
+            grid-template-columns: 1fr;
+            height: auto;
+            min-height: 0;
+            padding: 0 8px 12px;
+        }
+        .forwarded-panel {
+            min-height: 220px;
+        }
+        .forwarded-body {
+            max-height: 30vh;
+        }
         .title { 
             font-size: 18px; 
         }
@@ -239,6 +370,19 @@
         .windows {
             grid-template-columns: repeat(2, 1fr);
         }
+        .serving-unit-title { font-size: 16px; }
+        .serving-queue { font-size: 22px; }
+        .forwarded-panel {
+            margin: 0 8px 12px;
+        }
+        .forwarded-header {
+            font-size: 22px;
+        }
+        .forwarded-unit-title { font-size: 18px; }
+        .forwarded-item { font-size: 26px; }
+        .forwarded-body {
+            max-height: 30vh;
+        }
         .window {
             font-size: 16px;
         }
@@ -256,55 +400,60 @@
     <div class="time" id="time"></div>
 </div>
 
-<div class="container">
-    <div class="lane priority">
-        <h2>PRIORITY LANE</h2>
-        <div class="queue-number" id="fastCurrent">00</div>
-        <div class="next-label">NEXT</div>
-        <div class="next-numbers" id="fastNext"></div>
+<div class="display-content">
+    <div class="forwarded-panel">
+        <div class="forwarded-header">WAITING AT UNIT</div>
+        <div class="forwarded-body" id="forwardedWaiting">
+            <div class="forwarded-item">No clients waiting</div>
+        </div>
     </div>
+    <div class="display-main">
+        <div class="container">
+            <div class="lane priority">
+                <h2>PRIORITY LANE</h2>
+                <div class="queue-number" id="fastCurrent">00</div>
+                <div class="next-label">NEXT</div>
+                <div class="next-numbers" id="fastNext"></div>
+            </div>
 
-    <div class="lane regular">
-        <h2>REGULAR LANE</h2>
-        <div class="queue-number" id="regularCurrent">00</div>
-        <div class="next-label">NEXT</div>
-        <div class="next-numbers" id="regularNext"></div>
+            <div class="lane regular">
+                <h2>REGULAR LANE</h2>
+                <div class="queue-number" id="regularCurrent">00</div>
+                <div class="next-label">NEXT</div>
+                <div class="next-numbers" id="regularNext"></div>
+            </div>
+        </div>
+
+        <div class="serving">
+            <h2>NOW SERVING</h2>
+            <div class="windows">
+                <div class="window-card">
+                    <div class="window-header">RLED</div>
+                    <div class="window-body" id="RLED"></div>
+                </div>
+
+                <div class="window-card">
+                    <div class="window-header">MSD</div>
+                    <div class="window-body" id="MSD"></div>
+                </div>
+
+                <div class="window-card">
+                    <div class="window-header">LHSD</div>
+                    <div class="window-body" id="LHSD"></div>
+                </div>
+
+                <div class="window-card">
+                    <div class="window-header">RD/ARD</div>
+                    <div class="window-body" id="RD_ARD"></div>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
 
-<div class="serving">
-    <h2>NOW SERVING</h2>
-    <div class="windows">
-        <div class="window-card">
-            <div class="window-header">RLED</div>
-            <div class="window-body" id="RLED">
-                <div class="clients-list">R-001 → RLED</div>
-            </div>
-        </div>
-
-        <div class="window-card">
-            <div class="window-header">MSD</div>
-            <div class="window-body" id="MSD">
-                <div class="clients-list">R-001 → MSD</div>
-            </div>
-        </div>
-
-        <div class="window-card">
-            <div class="window-header">LHSD</div>
-            <div class="window-body" id="LHSD">
-                <div class="clients-list">R-001 → MAIP</div>
-            </div>
-        </div>
-
-        <div class="window-card">
-            <div class="window-header">RD/ARD</div>
-            <div class="window-body" id="RD_ARD">
-                <div class="clients-list"></div>
-            </div>
-        </div>
-
-    </div>
-</div>
+<audio id="forwardedWaitingSound" preload="auto">
+    <source src="{% static 'audio/attention.mp3' %}" type="audio/mpeg">
+</audio>
 
 {% load static %}
 <script src="{% static 'js/main/que_display.js' %}"></script>

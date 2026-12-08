@@ -50,7 +50,7 @@ def display_queue_api(request):
         "RLED": [],
         "MSD": [],
         "LHSD": [],
-        "RD/ARD": [],
+        "RD_ARD": [],
     }
 
     for transaction in serving_transactions:
@@ -60,6 +60,9 @@ def display_queue_api(request):
             continue
 
         division_name = transaction.forwarded_division.name
+
+        if division_name == "RD/ARD":
+            division_name = "RD_ARD"
 
         # Check kung supported ang division
         if division_name not in serving:
@@ -92,10 +95,74 @@ def display_queue_api(request):
             }
         )
 
+    forwarded_transactions = (
+        TransactionLog.objects.select_related(
+            "client",
+            "forwarded_division",
+            "forwarded_unit",
+        )
+        .filter(
+            created_at__date=today,
+            forwarded_division__isnull=False,
+            forwarded_unit__isnull=False,
+        )
+        .order_by("-created_at")
+    )
+
+    forwarded = {
+        "RLED": [],
+        "MSD": [],
+        "LHSD": [],
+        "RD_ARD": [],
+    }
+    seen_clients = set()
+    forwarded_count = 0
+
+    for transaction in forwarded_transactions:
+        client = transaction.client
+        if not client or client.id in seen_clients:
+            continue
+
+        seen_clients.add(client.id)
+
+        if transaction.transaction_status not in ("Forwarded", "Waiting"):
+            continue
+
+        division_name = transaction.forwarded_division.name
+        if division_name == "RD/ARD":
+            division_key = "RD_ARD"
+        else:
+            division_key = division_name
+
+        if division_key not in forwarded:
+            continue
+
+        if forwarded_count >= 10:
+            break
+
+        queue_code = (
+            f"P-{client.client_queue_no:03d}"
+            if client.client_lane_type == "Priority"
+            else f"R-{client.client_queue_no:03d}"
+        )
+
+        forwarded[division_key].append(
+            {
+                "queue_no": queue_code,
+                "client_name": (
+                    f"{client.client_firstname} " f"{client.client_lastname}"
+                ).strip(),
+                "division": division_name,
+                "unit": transaction.forwarded_unit.name,
+            }
+        )
+        forwarded_count += 1
+
     return JsonResponse(
         {
             "priority": priority,
             "regular": regular,
             "serving": serving,
+            "forwarded": forwarded,
         }
     )

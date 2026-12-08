@@ -129,6 +129,83 @@ class DashboardDataTests(TestCase):
             {"Division Client", "Other Client"},
         )
 
+class QueueDisplayApiTests(TestCase):
+    def test_forwarded_waiting_clients_are_exposed_by_unit(self):
+        division = Division.objects.create(name="RLED")
+        unit = Unit.objects.create(name="Licensing")
+        client = ClientDetails.objects.create(
+            client_firstname="Waiting",
+            client_lastname="Client",
+            client_lane_type="Regular",
+            client_status="Forwarded",
+        )
+
+        TransactionLog.objects.create(
+            client=client,
+            action="Forwarded",
+            transaction_status="Forwarded",
+            forwarded_division=division,
+            forwarded_unit=unit,
+        )
+
+        response = self.client.get(reverse("display_queue_api"))
+
+        self.assertEqual(response.status_code, 200)
+        forwarded = response.json()["forwarded"]["RLED"]
+        self.assertEqual(len(forwarded), 1)
+        self.assertEqual(forwarded[0]["queue_no"], f"R-{client.client_queue_no:03d}")
+        self.assertEqual(forwarded[0]["unit"], "Licensing")
+
+    def test_serving_client_is_not_in_forwarded_waiting_list(self):
+        division = Division.objects.create(name="MSD")
+        unit = Unit.objects.create(name="Records")
+        client = ClientDetails.objects.create(
+            client_firstname="Serving",
+            client_lastname="Client",
+            client_lane_type="Priority",
+            client_status="Serving",
+        )
+
+        TransactionLog.objects.create(
+            client=client,
+            action="Serving",
+            transaction_status="Serving",
+            forwarded_division=division,
+            forwarded_unit=unit,
+        )
+
+        response = self.client.get(reverse("display_queue_api"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["forwarded"]["MSD"], [])
+
+    def test_forwarded_waiting_list_is_limited_to_ten_clients(self):
+        division = Division.objects.create(name="LHSD")
+        unit = Unit.objects.create(name="Health")
+
+        for number in range(11):
+            client = ClientDetails.objects.create(
+                client_firstname=f"Waiting{number}",
+                client_lastname="Client",
+                client_lane_type="Regular",
+                client_status="Forwarded",
+            )
+            TransactionLog.objects.create(
+                client=client,
+                action="Forwarded",
+                transaction_status="Forwarded",
+                forwarded_division=division,
+                forwarded_unit=unit,
+            )
+
+        response = self.client.get(reverse("display_queue_api"))
+
+        self.assertEqual(response.status_code, 200)
+        total_forwarded = sum(
+            len(transactions) for transactions in response.json()["forwarded"].values()
+        )
+        self.assertEqual(total_forwarded, 10)
+
 
 @override_settings(
     STORAGES={

@@ -23,6 +23,22 @@ let lastAnnouncedPriority = null;
 
 // For division announcements
 const lastAnnouncedDivision = {};
+let lastForwardedWaitingKeys = new Set();
+let hasForwardedWaitingSnapshot = false;
+
+function playForwardedWaitingAlert() {
+  const sound = document.getElementById("forwardedWaitingSound");
+
+  if (!sound) {
+    console.error("Forwarded waiting alert audio element not found");
+    return;
+  }
+
+  sound.currentTime = 0;
+  sound.play().catch(function (error) {
+    console.warn("Forwarded waiting alert audio could not play:", error);
+  });
+}
 
 function speakQueue(queueNumber, destination) {
   if (!queueNumber || !destination) {
@@ -116,6 +132,7 @@ async function loadWaitingQueue() {
     // =================================================
 
     displayNowServing(data.serving || {});
+    displayForwardedWaiting(data.forwarded || {});
   } catch (error) {
     console.error("❌ REST API error:", error);
   }
@@ -158,6 +175,76 @@ function displayWaitingQueue(queues, currentId, nextId) {
 }
 
 // =====================================================
+// DISPLAY FORWARDED CLIENTS WAITING AT UNITS
+// =====================================================
+
+function displayForwardedWaiting(forwarded) {
+  const container = document.getElementById("forwardedWaiting");
+
+  if (!container) {
+    return;
+  }
+
+  container.innerHTML = "";
+
+  const divisions = ["RLED", "MSD", "LHSD", "RD_ARD"];
+  const units = new Map();
+  const currentKeys = new Set();
+
+  divisions.forEach(function (division) {
+    (forwarded[division] || []).forEach(function (transaction) {
+      const key = `${transaction.division} / ${transaction.unit}`;
+      currentKeys.add(`${key} / ${transaction.queue_no}`);
+      if (!units.has(key)) {
+        units.set(key, []);
+      }
+      units.get(key).push(transaction);
+    });
+  });
+
+  const hasNewWaitingClient = Array.from(currentKeys).some(function (key) {
+    return !lastForwardedWaitingKeys.has(key);
+  });
+
+  if (hasForwardedWaitingSnapshot && hasNewWaitingClient) {
+    playForwardedWaitingAlert();
+  }
+
+  lastForwardedWaitingKeys = currentKeys;
+  hasForwardedWaitingSnapshot = true;
+
+  if (units.size === 0) {
+    const empty = document.createElement("div");
+    empty.className = "forwarded-item";
+    empty.textContent = "No clients waiting";
+    container.appendChild(empty);
+    return;
+  }
+
+  units.forEach(function (transactions, unitName) {
+    const card = document.createElement("div");
+    const title = document.createElement("div");
+    const queues = document.createElement("div");
+
+    card.className = "forwarded-unit-card";
+    title.className = "forwarded-unit-title";
+    title.textContent = unitName;
+    queues.className = "forwarded-queues";
+
+    transactions.forEach(function (transaction) {
+      const queue = document.createElement("div");
+      queue.className = "forwarded-item";
+      queue.textContent = transaction.queue_no;
+      queues.appendChild(queue);
+    });
+
+    card.appendChild(title);
+    card.appendChild(queues);
+    container.appendChild(card);
+  });
+}
+
+// =====================================================
 // DISPLAY NOW SERVING
 // =====================================================
 
@@ -179,17 +266,39 @@ function displayNowServing(serving) {
       return;
     }
 
+    const unitGroups = new Map();
+    transactions.forEach(function (transaction) {
+      if (!unitGroups.has(transaction.unit)) {
+        unitGroups.set(transaction.unit, []);
+      }
+      unitGroups.get(transaction.unit).push(transaction);
+    });
+
+    unitGroups.forEach(function (unitTransactions, unitName) {
+      const card = document.createElement("div");
+      const title = document.createElement("div");
+      const queues = document.createElement("div");
+
+      card.className = "serving-unit-card";
+      title.className = "serving-unit-title";
+      title.textContent = unitName;
+      queues.className = "serving-queues";
+
+      unitTransactions.forEach(function (transaction) {
+        const queue = document.createElement("div");
+        queue.className = "serving-queue";
+        queue.textContent = transaction.queue_no;
+        queues.appendChild(queue);
+      });
+
+      card.appendChild(title);
+      card.appendChild(queues);
+      container.appendChild(card);
+    });
+
     const announcedUnits = new Set();
 
     transactions.forEach(function (transaction) {
-      const div = document.createElement("div");
-
-      div.className = "clients-list";
-
-      div.textContent = `${transaction.queue_no} → ${transaction.unit}`;
-
-      container.appendChild(div);
-
       // =================================================
       // DIVISION ANNOUNCEMENT
       // =================================================
