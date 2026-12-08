@@ -9,6 +9,7 @@ let searchTimer = null;
 let transactionSocket = null;
 let lastLogs = [];
 let lastFocused = null;
+let updateInitialStatus = "";
 
 // =====================================================
 // INIT
@@ -100,10 +101,6 @@ function initializeToolbar() {
     });
   });
 
-  // Close the row menu when clicking anywhere else.
-  document.addEventListener("click", function (event) {
-    if (!event.target.closest("[data-row-menu]")) closeRowMenus();
-  });
 }
 
 function syncFilterChrome() {
@@ -282,7 +279,7 @@ function renderTransactionTable(logs) {
           <td class="px-4 py-3">${log.forwarded_to ? escapeHtml(log.forwarded_to) : '<span class="text-gray-400">—</span>'}</td>
           <td class="px-4 py-3">${log.process_owner}</td>
           <td class="whitespace-nowrap px-4 py-3 text-xs text-gray-500 dark:text-gray-400">${escapeHtml(log.created_at)}</td>
-          <td class="px-4 py-3 text-right">${rowMenu(log)}</td>
+          <td class="px-4 py-3">${rowActions(log)}</td>
         </tr>`;
       })
       .join("");
@@ -302,10 +299,11 @@ function renderTransactionTable(logs) {
           </div>
           <p class="mt-2 text-sm text-gray-700 dark:text-gray-300">${escapeHtml(log.transaction_type || "—")}</p>
           ${log.forwarded_to ? `<p class="mt-1 text-xs text-gray-500 dark:text-gray-400">Forwarded to ${escapeHtml(log.forwarded_to)}</p>` : ""}
-          <div class="mt-3 flex gap-2">
-            <button onclick="openViewModal('${log.uid}')" class="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-xs font-semibold text-gray-700 dark:border-gray-600 dark:text-gray-300">View</button>
-            <button onclick="openUpdateModal('${log.uid}')" class="flex-1 rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white">Update</button>
-            <button onclick="openDeleteModal('${log.uid}')" class="rounded-lg border border-red-200 px-3 py-2 text-xs font-semibold text-red-700 dark:border-red-900/50 dark:text-red-400">Delete</button>
+          <div class="mt-3 flex flex-wrap gap-2">
+            ${actionIconButton(log.uid, "view")}
+            ${actionIconButton(log.uid, "update")}
+            ${receiptButton(log)}
+            ${actionIconButton(log.uid, "delete")}
           </div>
         </div>`;
       })
@@ -313,40 +311,69 @@ function renderTransactionTable(logs) {
   }
 }
 
-function rowMenu(log) {
+function rowActions(log) {
   return `
-    <div class="relative inline-block text-left" data-row-menu>
-      <button type="button" onclick="toggleRowMenu(this)" aria-haspopup="true" aria-expanded="false"
-        class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 focus:outline-none focus:ring-2 focus:ring-blue-500 dark:text-gray-400 dark:hover:bg-gray-700">
-        <span class="sr-only">Open actions</span>
-        <svg class="h-4 w-4" fill="currentColor" viewBox="0 0 16 3"><circle cx="2" cy="1.5" r="1.5"/><circle cx="8" cy="1.5" r="1.5"/><circle cx="14" cy="1.5" r="1.5"/></svg>
-      </button>
-      <div class="absolute right-0 z-20 mt-1 hidden w-44 rounded-lg border border-gray-200 bg-white py-1 text-left shadow-lg dark:border-gray-600 dark:bg-gray-700" data-row-menu-panel>
-        <button onclick="openViewModal('${log.uid}')" class="block w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-600">View details</button>
-        <button onclick="openUpdateModal('${log.uid}')" class="block w-full px-4 py-2 text-sm text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-600">Update</button>
-        <div class="my-1 border-t border-gray-100 dark:border-gray-600"></div>
-        <button onclick="openDeleteModal('${log.uid}')" class="block w-full px-4 py-2 text-sm text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-gray-600">Delete</button>
-      </div>
+    <div class="flex min-w-[10rem] flex-wrap justify-end gap-1.5">
+      ${actionIconButton(log.uid, "view")}
+      ${actionIconButton(log.uid, "update")}
+      ${receiptButton(log)}
+      ${actionIconButton(log.uid, "delete")}
     </div>`;
 }
 
-function toggleRowMenu(button) {
-  const panel = button.parentElement.querySelector("[data-row-menu-panel]");
-  const isOpen = !panel.classList.contains("hidden");
+const TRANSACTION_ACTIONS = {
+  view: {
+    label: "View details",
+    handler: "openViewModal",
+    classes: "border-blue-200 bg-blue-50 text-blue-700 hover:bg-blue-100 focus:ring-blue-500 dark:border-blue-900/50 dark:bg-blue-900/20 dark:text-blue-300 dark:hover:bg-blue-900/40",
+    icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12s3.75-6.75 9.75-6.75S21.75 12 21.75 12s-3.75 6.75-9.75 6.75S2.25 12 2.25 12Z"/><circle cx="12" cy="12" r="3"/>',
+  },
+  update: {
+    label: "Update transaction",
+    handler: "openUpdateModal",
+    classes: "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100 focus:ring-amber-500 dark:border-amber-900/50 dark:bg-amber-900/20 dark:text-amber-300 dark:hover:bg-amber-900/40",
+    icon: '<path stroke-linecap="round" stroke-linejoin="round" d="m16.862 3.487 3.651 3.651M4 20l4.25-.85L19.6 7.8a2.58 2.58 0 0 0-3.65-3.65L4.6 15.5 4 20Z"/>',
+  },
+  print: {
+    label: "Print acknowledgement receipt",
+    handler: "printAcknowledgementReceipt",
+    classes: "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100 focus:ring-emerald-500 dark:border-emerald-900/50 dark:bg-emerald-900/20 dark:text-emerald-300 dark:hover:bg-emerald-900/40",
+    icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z"/><path stroke-linecap="round" stroke-linejoin="round" d="M18 12h.01"/>',
+  },
+  delete: {
+    label: "Delete transaction",
+    handler: "openDeleteModal",
+    classes: "border-red-200 bg-red-50 text-red-700 hover:bg-red-100 focus:ring-red-500 dark:border-red-900/50 dark:bg-red-900/20 dark:text-red-300 dark:hover:bg-red-900/40",
+    icon: '<path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M10 11v6m4-6v6M5 7l1 14h12l1-14M9 7V4h6v3"/>',
+  },
+};
 
-  closeRowMenus();
+function actionIconButton(uid, action) {
+  const item = TRANSACTION_ACTIONS[action];
 
-  if (!isOpen) {
-    panel.classList.remove("hidden");
-    button.setAttribute("aria-expanded", "true");
-  }
+  return `
+    <button type="button" title="${item.label}" aria-label="${item.label}"
+      onclick="${item.handler}('${escapeHtml(uid)}')"
+      class="inline-flex h-9 w-9 items-center justify-center rounded-lg border transition-colors focus:outline-none focus:ring-2 focus:ring-offset-1 ${item.classes}">
+      <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+        ${item.icon}
+      </svg>
+    </button>`;
 }
 
-function closeRowMenus() {
-  document.querySelectorAll("[data-row-menu-panel]").forEach(function (panel) {
-    panel.classList.add("hidden");
-    panel.parentElement.querySelector("button")?.setAttribute("aria-expanded", "false");
-  });
+function receiptButton(log) {
+  if (!["Served", "Catered"].includes(log.transaction_status)) return "";
+
+  return actionIconButton(log.uid, "print");
+}
+
+function printAcknowledgementReceipt(uid) {
+  const receiptUrl = window.transactionLogsConfig.receiptUrl.replace(
+    "00000000-0000-0000-0000-000000000000",
+    uid,
+  );
+  const receiptWindow = window.open(receiptUrl, "_blank");
+  if (!receiptWindow) window.location.assign(receiptUrl);
 }
 
 function initials(name) {
@@ -498,6 +525,41 @@ const ROLE_BADGE = {
   Client: "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300",
 };
 
+const HISTORY_ICONS = {
+  kiosk: {
+    classes: "bg-cyan-100 text-cyan-700 dark:bg-cyan-900 dark:text-cyan-300",
+    path: '<path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M5 10V6a2 2 0 012-2h10a2 2 0 012 2v4M5 10v10h14V10M9 14h6"/>',
+  },
+  forward: {
+    classes: "bg-orange-100 text-orange-700 dark:bg-orange-900 dark:text-orange-300",
+    path: '<path stroke-linecap="round" stroke-linejoin="round" d="M4 12h15m-6-6l6 6-6 6"/>',
+  },
+  serving: {
+    classes: "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300",
+    path: '<path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z"/>',
+  },
+  completed: {
+    classes: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300",
+    path: '<path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>',
+  },
+  skipped: {
+    classes: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300",
+    path: '<path stroke-linecap="round" stroke-linejoin="round" d="M9 9l6 6m0-6l-6 6m12-3a9 9 0 11-18 0 9 9 0 0118 0z"/>',
+  },
+  update: {
+    classes: "bg-violet-100 text-violet-700 dark:bg-violet-900 dark:text-violet-300",
+    path: '<path stroke-linecap="round" stroke-linejoin="round" d="M16.5 3.5a2.1 2.1 0 013 3L8 18l-4 1 1-4L16.5 3.5z"/>',
+  },
+  transaction: {
+    classes: "bg-indigo-100 text-indigo-700 dark:bg-indigo-900 dark:text-indigo-300",
+    path: '<path stroke-linecap="round" stroke-linejoin="round" d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
+  },
+  activity: {
+    classes: "bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300",
+    path: '<path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 2m6-2a9 9 0 11-18 0 9 9 0 0118 0z"/>',
+  },
+};
+
 function rolePill(role) {
   const cls = ROLE_BADGE[role] || ROLE_BADGE.Client;
   return `<span class="rounded-full px-2.5 py-0.5 text-xs font-semibold ${cls}">${escapeHtml(role)}</span>`;
@@ -544,12 +606,13 @@ function renderHistory(items) {
       ]
         .filter(Boolean)
         .join(" &middot; ");
+      const icon = HISTORY_ICONS[item.icon] || HISTORY_ICONS.activity;
 
       return `
       <li class="mb-5 ms-6 last:mb-0">
-        <span class="absolute -start-3 flex h-6 w-6 items-center justify-center rounded-full bg-blue-100 ring-4 ring-white dark:bg-blue-900 dark:ring-gray-800">
-          <svg class="h-3 w-3 text-blue-600 dark:text-blue-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+        <span class="absolute -start-3 flex h-6 w-6 items-center justify-center rounded-full ring-4 ring-white dark:ring-gray-800 ${icon.classes}">
+          <svg class="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            ${icon.path}
           </svg>
         </span>
         <div class="rounded-lg border border-gray-200 bg-gray-50 p-3 dark:border-gray-700 dark:bg-gray-900">
@@ -567,8 +630,6 @@ function renderHistory(items) {
 }
 
 async function openViewModal(uid) {
-  closeRowMenus();
-
   try {
     const log = await fetchLog(uid);
 
@@ -578,6 +639,8 @@ async function openViewModal(uid) {
     setText("viewContact", log.contact || "—");
     setText("viewAction", log.action || "—");
     setText("viewServiceAvail", log.service || "—");
+    setText("viewTransactionType", log.transaction_type || "—");
+    setText("viewLane", log.lane || "—");
     const viewStatus = document.getElementById("viewStatus");
 
     if (viewStatus) {
@@ -586,8 +649,7 @@ async function openViewModal(uid) {
     setText("viewForwardedTo", log.forwarded_unit ? `${log.forwarded_division || ""} / ${log.forwarded_unit}` : "—");
     setText("viewSurvey", log.survey_form || "—");
     setText("viewDetails", log.details || "No details recorded.");
-    // setText("viewRemarks", log.remarks || "No remarks recorded.");
-    setText("viewRemarks", log.remarks || "Done/Careted");
+    setText("viewRemarks", log.remarks || "No remarks recorded.");
 
     const jump = document.getElementById("viewToUpdate");
     if (jump) {
@@ -612,14 +674,13 @@ async function openViewModal(uid) {
 // =====================================================
 
 async function openUpdateModal(uid) {
-  closeRowMenus();
-
   try {
     const log = await fetchLog(uid);
 
     document.getElementById("updateUid").value = uid;
     document.getElementById("updateAction").value = log.action || "";
     document.getElementById("updateStatus").value = log.transaction_status || "";
+    updateInitialStatus = log.transaction_status || "";
     document.getElementById("updateTransactionType").value = log.transaction_type || "";
     document.getElementById("updateDetails").value = log.details || "";
     document.getElementById("updateRemarks").value = log.remarks || "";
@@ -648,6 +709,9 @@ document.addEventListener("submit", async function (event) {
     details: document.getElementById("updateDetails").value,
     remarks: document.getElementById("updateRemarks").value,
   };
+  const completesNow =
+    payload.transaction_status !== updateInitialStatus &&
+    ["Served", "Catered"].includes(payload.transaction_status);
 
   if (submit) {
     submit.disabled = true;
@@ -662,7 +726,13 @@ document.addEventListener("submit", async function (event) {
     });
 
     const data = await response.json();
-    if (!data.success) throw new Error(data.message || "Update failed.");
+    if (!response.ok || !data.success) throw new Error(data.message || "Update failed.");
+
+    if (data.receipt_url) {
+      closeModal("updateTransactionModal");
+      window.location.assign(data.receipt_url);
+      return;
+    }
 
     closeModal("updateTransactionModal");
     showToast("Transaction updated.", "success");
@@ -683,8 +753,6 @@ document.addEventListener("submit", async function (event) {
 // =====================================================
 
 function openDeleteModal(uid) {
-  closeRowMenus();
-
   document.getElementById("deleteUid").value = uid;
 
   const log = lastLogs.find(function (item) {

@@ -1,3 +1,4 @@
+import json
 from datetime import timedelta
 
 from django.contrib.auth.models import User
@@ -326,3 +327,245 @@ class ActivityLogsPageTests(TestCase):
         self.assertEqual(len(second_page.context["page_obj"].object_list), 2)
         self.assertContains(second_page, "Activity 1")
         self.assertContains(second_page, "Activity 0")
+
+
+class TransactionLogDetailTests(TestCase):
+    def test_detail_includes_chronological_transaction_history(self):
+        user = User.objects.create_user(username="processor")
+        self.client.force_login(user)
+
+        client = ClientDetails.objects.create(
+            client_firstname="Timeline",
+            client_lastname="Client",
+        )
+        transaction = TransactionLog.objects.create(
+            client=client,
+            action="Served",
+            transaction_status="Served",
+            transaction_type="License request",
+        )
+        other_transaction = TransactionLog.objects.create(
+            client=client,
+            action="Serving",
+            transaction_status="Serving",
+        )
+
+        base_time = timezone.now() - timedelta(hours=1)
+        ClientDetails.objects.filter(pk=client.pk).update(date_created=base_time)
+        TransactionLog.objects.filter(pk=transaction.pk).update(
+            created_at=base_time + timedelta(minutes=1)
+        )
+        TransactionLog.objects.filter(pk=other_transaction.pk).update(
+            created_at=base_time + timedelta(minutes=5)
+        )
+        events = [
+            ActivityLog.objects.create(
+                action="CREATE",
+                module="Kiosk",
+                description="Client registered at kiosk.",
+                client=client,
+            ),
+            ActivityLog.objects.create(
+                user=user,
+                action="FORWARDED",
+                module="ClientTransactions",
+                description="Forwarded to processor.",
+                client=client,
+                transaction=transaction,
+            ),
+            ActivityLog.objects.create(
+                user=user,
+                action="SERVING",
+                module="TransactionLog",
+                description="Processing started.",
+                client=client,
+                transaction=transaction,
+            ),
+            ActivityLog.objects.create(
+                user=user,
+                action="SERVING",
+                module="TransactionLog",
+                description="Unrelated transaction.",
+                client=client,
+                transaction=other_transaction,
+            ),
+            ActivityLog.objects.create(
+                user=user,
+                action="SERVE",
+                module="TransactionLog",
+                description="Transaction completed.",
+                client=client,
+                transaction=transaction,
+            ),
+        ]
+        event_times = [
+            base_time,
+            base_time + timedelta(minutes=2),
+            base_time + timedelta(minutes=3),
+            base_time + timedelta(minutes=6),
+            base_time + timedelta(minutes=4),
+        ]
+        for event, created_at in zip(events, event_times):
+            ActivityLog.objects.filter(pk=event.pk).update(created_at=created_at)
+
+        response = self.client.get(
+            reverse("transaction_log_detail", args=[transaction.uid])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        log_data = response.json()["log"]
+        self.assertEqual(log_data["transaction_type"], "License request")
+        history = log_data["history"]
+        self.assertEqual(
+            [item["title"] for item in history],
+            [
+                "Registered at kiosk",
+                "Forwarded to processor",
+                "Processing started",
+                "Transaction completed",
+            ],
+        )
+        self.assertEqual(
+            [item["icon"] for item in history],
+            ["kiosk", "forward", "serving", "completed"],
+        )
+
+
+@override_settings(
+    CHANNEL_LAYERS={
+        "default": {"BACKEND": "channels.layers.InMemoryChannelLayer"}
+    },
+    STORAGES={
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+        },
+    },
+)
+class AcknowledgementReceiptTests(TestCase):
+    def test_serving_transaction_returns_printable_acknowledgement_receipt(self):
+        user = User.objects.create_user(
+            username="processor",
+            first_name="Pat",
+            last_name="Processor",
+        )
+        AccountDetails.objects.create(user=user, role="SUPER_ADMIN")
+        self.client.force_login(user)
+        client = ClientDetails.objects.create(
+            client_firstname="Receipt",
+            client_lastname="Client",
+            client_contact="09123456789",
+        )
+
+        response = self.client.post(
+            reverse("serve_client", args=[client.pk]),
+            data=json.dumps(
+                {
+                    "type": "Permit application",
+                    "details": "Application details",
+                    "remarks": "Completed",
+                    "charter": "No",
+                    "deficiency": "No",
+                    "resolved": "Yes",
+                    "form": "CSM",
+                    "org_name": "",
+                }
+            ),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        receipt_url = response.json()["receipt_url"]
+        transaction = TransactionLog.objects.get(client=client)
+        self.assertEqual(
+            receipt_url,
+            reverse("acknowledgement_receipt", args=[transaction.uid]),
+        )
+
+        receipt_response = self.client.get(receipt_url)
+
+        self.assertEqual(receipt_response.status_code, 200)
+        self.assertContains(receipt_response, "Permit application")
+        self.assertContains(receipt_response, "Application details")
+        self.assertContains(receipt_response, "Receipt Client")
+        self.assertContains(receipt_response, "Pat Processor")
+        self.assertContains(receipt_response, "window.print()")
+
+    def test_pacd_completion_returns_receipt_and_records_pacd_officer(self):
+        user = User.objects.create_user(
+            username="pacd",
+            first_name="Pat",
+            last_name="PACD",
+        )
+        AccountDetails.objects.create(user=user, role="SUPER_ADMIN")
+        self.client.force_login(user)
+        client = ClientDetails.objects.create(
+            client_firstname="PACD",
+            client_lastname="Client",
+        )
+        transaction = TransactionLog.objects.create(
+            client=client,
+            action="Serving",
+            transaction_type="Permit application",
+            transaction_status="Serving",
+        )
+
+        response = self.client.post(
+            reverse("transaction_log_update", args=[transaction.uid]),
+            data=json.dumps(
+                {
+                    "action": "Served",
+                    "transaction_status": "Served",
+                    "transaction_type": "Permit application",
+                }
+            ),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()["receipt_url"],
+            reverse("acknowledgement_receipt", args=[transaction.uid]),
+        )
+        transaction.refresh_from_db()
+        self.assertEqual(transaction.pacd_officer_id, user.id)
+        self.assertTrue(
+            ActivityLog.objects.filter(transaction=transaction, action="SERVE").exists()
+        )
+
+        receipt_response = self.client.get(response.json()["receipt_url"])
+
+        self.assertEqual(receipt_response.status_code, 200)
+        self.assertContains(receipt_response, "Completed By")
+        self.assertContains(receipt_response, "Pat PACD")
+
+    def test_sub_admin_serving_creates_transaction_and_receipt(self):
+        user = User.objects.create_user(username="subadmin")
+        AccountDetails.objects.create(user=user, role="SUB_ADMIN")
+        self.client.force_login(user)
+        client = ClientDetails.objects.create(
+            client_firstname="Sub",
+            client_lastname="Admin",
+        )
+
+        response = self.client.post(
+            reverse("serve_client", args=[client.pk]),
+            data=json.dumps(
+                {
+                    "transactionId": "stale-form-value",
+                    "type": "Clearance",
+                    "details": "Clearance request",
+                    "charter": "No",
+                    "deficiency": "No",
+                    "resolved": "Yes",
+                }
+            ),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        transaction = TransactionLog.objects.get(client=client)
+        self.assertEqual(
+            response.json()["receipt_url"],
+            reverse("acknowledgement_receipt", args=[transaction.uid]),
+        )

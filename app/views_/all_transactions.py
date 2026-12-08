@@ -5,12 +5,14 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Q, Count
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
+from django.urls import reverse
 from app.utilities._activity_log import log_activity
 from django.views.decorators.http import require_GET, require_POST
 from ..decorators import role_required
 from django.utils import timezone
 
 from app.models import (
+    ActivityLog,
     TransactionLog,
     Division,
     Unit,
@@ -194,6 +196,7 @@ def transaction_logs_api(request):
                 "queue_no": getattr(log.client, "client_queue_no", ""),
                 "action": log.action,
                 "details": log.details or "",
+                "transaction_type": log.transaction_type or "",
                 "transaction_type": (log.transaction_type or ""),
                 "transaction_status": (log.transaction_status or ""),
                 "forwarded_division": (
@@ -275,6 +278,142 @@ def transaction_log_detail(request, uid):
         if not client_name:
             client_name = getattr(log.client, "client_fullname", "") or ""
 
+    next_transaction = (
+        TransactionLog.objects.filter(
+            client_id=log.client_id, created_at__gt=log.created_at
+        )
+        .order_by("created_at", "pk")
+        .first()
+    )
+    legacy_activity_filter = Q(
+        client_id=log.client_id,
+        transaction__isnull=True,
+        created_at__gte=log.created_at,
+    )
+    if next_transaction:
+        legacy_activity_filter &= Q(
+            created_at__lt=next_transaction.created_at
+        )
+
+    activity_filter = (
+        Q(transaction_id=log.pk)
+        | legacy_activity_filter
+        | Q(
+            client_id=log.client_id,
+            transaction__isnull=True,
+            action="CREATE",
+            module="Kiosk",
+        )
+    )
+    activity_logs = list(
+        ActivityLog.objects.filter(activity_filter)
+        .select_related(
+            "user",
+            "transaction__forwarded_division",
+            "transaction__forwarded_unit",
+        )
+        .order_by("created_at", "pk")
+    )
+    history = []
+    has_kiosk_registration = False
+
+    activity_titles = {
+        "CREATE": ("Activity recorded", "activity", ""),
+        "UPDATE": ("Transaction updated", "update", ""),
+        "UPDATED": ("Transaction updated", "update", ""),
+        "DELETED": ("Transaction deleted", "update", ""),
+        "FORWARDED": ("Forwarded to processor", "forward", "Forwarded"),
+        "SERVING": ("Processing started", "serving", "Serving"),
+        "SERVE": ("Transaction completed", "completed", "Served"),
+        "SKIP": ("Transaction skipped", "skipped", "Skipped"),
+        "CATERED": ("Transaction catered", "completed", "Catered"),
+        "STATUS_CHANGE": ("Status changed", "update", ""),
+    }
+
+    for activity in activity_logs:
+        if activity.action == "CREATE" and activity.module == "Kiosk":
+            has_kiosk_registration = True
+
+        title, icon, status = activity_titles.get(
+            activity.action, (activity.get_action_display(), "activity", "")
+        )
+        if activity.action == "CREATE" and activity.module == "Kiosk":
+            title, icon, status = "Registered at kiosk", "kiosk", "Waiting"
+
+        actor = ""
+        if activity.user:
+            actor = activity.user.get_full_name().strip() or activity.user.username
+        elif activity.module == "Kiosk":
+            actor = "Kiosk"
+
+        forwarded_to = ""
+        if activity.transaction:
+            division = activity.transaction.forwarded_division
+            unit = activity.transaction.forwarded_unit
+            forwarded_to = " / ".join(
+                item for item in (
+                    division.name if division else "",
+                    unit.name if unit else "",
+                ) if item
+            )
+
+        history.append(
+            {
+                "title": title,
+                "icon": icon,
+                "actor": actor,
+                "status": status,
+                "forwarded_to": forwarded_to,
+                "remarks": activity.description or "",
+                "created_at": timezone.localtime(activity.created_at).strftime(
+                    "%b %d, %Y %I:%M %p"
+                ),
+                "_sort_at": activity.created_at,
+                "_sort_pk": activity.pk,
+            }
+        )
+
+    if not has_kiosk_registration:
+        history.append(
+            {
+                "title": "Registered at kiosk",
+                "icon": "kiosk",
+                "actor": "Kiosk",
+                "status": "Waiting",
+                "forwarded_to": "",
+                "remarks": "Client registered and received a queue number.",
+                "created_at": timezone.localtime(log.client.date_created).strftime(
+                    "%b %d, %Y %I:%M %p"
+                ),
+                "_sort_at": log.client.date_created,
+                "_sort_pk": 0,
+            }
+        )
+
+    if not history or not any(
+        entry["_sort_at"] >= log.created_at for entry in history
+    ):
+        history.append(
+            {
+                "title": "Transaction recorded",
+                "icon": "transaction",
+                "actor": "",
+                "status": log.transaction_status,
+                "forwarded_to": "",
+                "remarks": log.details or "",
+                "created_at": timezone.localtime(log.created_at).strftime(
+                    "%b %d, %Y %I:%M %p"
+                ),
+                "_sort_at": log.created_at,
+                "_sort_pk": log.pk,
+            }
+        )
+
+    history.sort(key=lambda entry: (entry["_sort_at"], entry["_sort_pk"]))
+    for entry in history:
+        del entry["_sort_at"]
+        del entry["_sort_pk"]
+
     return JsonResponse(
         {
             "success": True,
@@ -309,8 +448,60 @@ def transaction_log_detail(request, uid):
                     log.process_owner.username if log.process_owner else ""
                 ),
                 "created_at": log.created_at.strftime("%b %d, %Y %I:%M %p"),
+                "history": history,
             },
         }
+    )
+
+
+@login_required
+@role_required("SUPER_ADMIN", "SUB_ADMIN", "STAFF")
+def acknowledgement_receipt(request, uid):
+    log = get_object_or_404(
+        TransactionLog.objects.select_related(
+            "client__client_org",
+            "service",
+            "process_owner",
+        ),
+        uid=uid,
+    )
+
+    if (
+        request.user.account_profile.role.upper() == "STAFF"
+        and log.process_owner_id != request.user.id
+    ):
+        return JsonResponse({"success": False}, status=404)
+
+    completion_activity = (
+        ActivityLog.objects.filter(transaction=log, action="SERVE")
+        .select_related("user")
+        .order_by("-created_at")
+        .first()
+    )
+    completed_by_name = ""
+    if completion_activity and completion_activity.user:
+        completed_by_name = (
+            completion_activity.user.get_full_name().strip()
+            or completion_activity.user.username
+        )
+    elif log.process_owner:
+        completed_by_name = (
+            log.process_owner.get_full_name().strip() or log.process_owner.username
+        )
+
+    return render(
+        request,
+        "pages/acknowledgement.html",
+        {
+            "transaction": log,
+            "client": log.client,
+            "services": log.service,
+            "transaction_no": f"TRX-{log.created_at:%Y}-{log.id}",
+            "date_issued": (
+                completion_activity.created_at if completion_activity else log.created_at
+            ),
+            "completed_by_name": completed_by_name,
+        },
     )
 
 
@@ -427,6 +618,14 @@ def transaction_log_update(request, uid):
 
             changes.append(f"{field_labels[field]}: {old_display} → {new_display}")
 
+    status_changed = old_values["transaction_status"] != log.transaction_status
+    completed_now = status_changed and log.transaction_status in ("Served", "Catered")
+    if completed_now:
+        if request.user.account_profile.role.upper() == "STAFF":
+            log.process_owner = request.user
+        else:
+            log.pacd_officer = request.user
+
     log.save()
 
     client_name = (
@@ -441,7 +640,9 @@ def transaction_log_update(request, uid):
 
     log_activity(
         user=request.user,
-        action="UPDATED",
+        action=(
+            "SERVE" if completed_now else "STATUS_CHANGE" if status_changed else "UPDATE"
+        ),
         module="AllTransactions",
         description=description,
         client=log.client,
@@ -449,12 +650,16 @@ def transaction_log_update(request, uid):
         ip_address=request.META.get("REMOTE_ADDR"),
     )
 
-    return JsonResponse(
-        {
-            "success": True,
-            "message": "Transaction log updated successfully.",
-        }
-    )
+    response_data = {
+        "success": True,
+        "message": "Transaction log updated successfully.",
+    }
+    if completed_now:
+        response_data["receipt_url"] = reverse(
+            "acknowledgement_receipt", args=[log.uid]
+        )
+
+    return JsonResponse(response_data)
 
 
 @login_required

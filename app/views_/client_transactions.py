@@ -4,6 +4,7 @@ from django.http import JsonResponse
 from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_http_methods, require_POST
 from django.utils import timezone
+from django.urls import reverse
 from asgiref.sync import async_to_sync
 from channels.layers import get_channel_layer
 from app.utilities._activity_log import log_activity
@@ -329,8 +330,9 @@ def serve_client(request, client_id):
     if deficiency == "No":
         resolved = "Yes"
 
-    if profile.role.lower() != "staff" and not transactionId:
-        TransactionLog.objects.create(
+    transaction = None
+    if profile.role.lower() != "staff":
+        transaction = TransactionLog.objects.create(
             client=client,
             action="Served",
             details=details,
@@ -377,6 +379,17 @@ def serve_client(request, client_id):
         transaction.process_owner = request.user
 
         transaction.save()
+    if transaction:
+        log_activity(
+            user=request.user,
+            action="SERVE",
+            module="TransactionLog",
+            description=f"Completed transaction for {client.client_firstname} {client.client_lastname}.",
+            client=client,
+            transaction=transaction,
+            ip_address=request.META.get("REMOTE_ADDR"),
+        )
+
     client.client_status = "Served" if resolved == "Yes" else "Catered"
     client.client_org = organization
 
@@ -401,6 +414,7 @@ def serve_client(request, client_id):
             "organization": (
                 organization.name if organization else "Personal/Individual"
             ),
+            "receipt_url": reverse("acknowledgement_receipt", args=[transaction.uid]),
         }
     )
 
@@ -456,7 +470,7 @@ def forward_client(request, client_id):
         if organization is None:
             organization = Organization.objects.create(name=org_name)
 
-    TransactionLog.objects.create(
+    transaction = TransactionLog.objects.create(
         client=client,
         action="Forwarded",
         details=details,
@@ -475,7 +489,7 @@ def forward_client(request, client_id):
         module="ClientTransactions",
         description=f"Forward Client {client.client_firstname[:1].upper()}. {client.client_lastname} to {division.name} / {unit.name}.",
         client=client,
-        transaction=None,
+        transaction=transaction,
         ip_address=request.META.get("REMOTE_ADDR"),
     )
 
@@ -625,8 +639,7 @@ def skip_client(request, record_id):
         else:
             client = ClientDetails.objects.get(pk=record_id)
             recordId = f"CID-{client.id:04d}"
-            transaction = None
-            TransactionLog.objects.create(
+            transaction = TransactionLog.objects.create(
                 client=client,
                 action="Skipped",
                 transaction_status="Skipped",
@@ -644,7 +657,7 @@ def skip_client(request, record_id):
    
     log_activity(
             user=request.user,
-            action="Skip",
+            action="SKIP",
             module="TransactionLog",
             description=f"Skipped #{recordId}",
             client=client,

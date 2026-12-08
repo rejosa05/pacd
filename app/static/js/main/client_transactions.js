@@ -1116,13 +1116,14 @@ async function openServeModal(id) {
 
       const res = await fetch(`/api/client/${clientId}`);
       const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || "Unable to load client.");
+      }
 
       const _client = data.data;
 
-      console.log(_client);
-      // resetServeForm();
-
       document.getElementById("serveClientId").value = clientId;
+      document.getElementById("serveTransactionId").value = "";
       document.getElementById("serveClientName").textContent = _client.full_name || "---";
       document.getElementById("serveQueueBadge").textContent = _client.queue_no || "---";
       document.getElementById("serveOrgName").value = _client.organization === "Personal/Individual" ? "" : _client.organization || "";
@@ -1492,10 +1493,20 @@ async function saveServeClient() {
         org_name: orgName,
       }),
     });
-    hideModal("serveModal");
-    loadClients();
+    const data = await res.json();
+    if (!res.ok || !data.success) {
+      throw new Error(data.error || "Unable to complete transaction.");
+    }
+    if (!data.receipt_url) {
+      throw new Error(
+        "Transaction was saved, but the acknowledgement receipt link was not returned.",
+      );
+    }
+
+    window.location.assign(data.receipt_url);
   } catch (error) {
-    notify("Unable to serve client. Please try again.");
+    console.error("Unable to complete transaction:", error);
+    notify(error.message || "Unable to serve client. Please try again.");
   }
 }
 

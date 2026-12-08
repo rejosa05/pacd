@@ -26,6 +26,11 @@ urlpatterns = [
         name="transaction_log_detail",
     ),
     path(
+        "acknowledgement/<uuid:uid>/",
+        all_transactions.acknowledgement_receipt,
+        name="acknowledgement_receipt",
+    ),
+    path(
         "api/transaction-logs/<uuid:uid>/update/",
         all_transactions.transaction_log_update,
         name="transaction_log_update",

@@ -5,6 +5,7 @@ from channels.layers import get_channel_layer
 from asgiref.sync import async_to_sync
 from ..decorators import format_contact_number
 from django.utils import timezone
+from app.utilities._activity_log import log_activity
 
 from ..models import ClientDetails
 
@@ -47,6 +48,14 @@ def register_client(request):
             client_lane_type=normalized_lane,
             client_org=org,
             client_status="Waiting",
+        )
+
+        log_activity(
+            user=None,
+            action="CREATE",
+            module="Kiosk",
+            description=f"Client registered at kiosk with queue no. {client.client_queue_no}.",
+            client=client,
         )
 
         if normalized_lane == "Priority":

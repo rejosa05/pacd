@@ -382,6 +382,7 @@
   window.transactionLogsConfig = {
     apiUrl: "{% url 'transaction_logs_api' %}",
     detailUrl: "{% url 'transaction_log_detail' '00000000-0000-0000-0000-000000000000' %}",
+    receiptUrl: "{% url 'acknowledgement_receipt' '00000000-0000-0000-0000-000000000000' %}",
     updateUrl: "{% url 'transaction_log_update' '00000000-0000-0000-0000-000000000000' %}",
     deleteUrl: "{% url 'transaction_log_delete' '00000000-0000-0000-0000-000000000000' %}",
     csrfToken: "{{ csrf_token }}",

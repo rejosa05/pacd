@@ -177,8 +177,8 @@
     </header>
 
     <div class="meta">
-      <div class="item"><span class="label">Transaction ID</span><span class="value">{{ divisionLog.transaction_no }}</span></div>
-      <div class="item"><span class="label">Date Issued</span><span class="value">{{ divisionLog.date_resolved|date:"F d, Y h:i A"|default:"---" }}</span></div>
+      <div class="item"><span class="label">Transaction ID</span><span class="value">{{ transaction_no }}</span></div>
+      <div class="item"><span class="label">Date Issued</span><span class="value">{{ date_issued|date:"F d, Y h:i A"|default:"---" }}</span></div>
     </div>
     
 
@@ -186,11 +186,11 @@
       <h4>Client Information</h4>
       <div class="grid-2">
         <div class="meta">
-          <div class="item"><span class="label">Full Name</span><span class="value">{{ clientDetails.client_firstname }} {{ clientDetails.client_lastname }}</span></div>
-          <div class="item"><span class="label">Gender</span><span class="value">{{ clientDetails.client_gender }}</span></div>
-          <div class="item"><span class="label">Contact No.</span><span class="value">+63 {{ clientDetails.client_contact }}</span></div>
-          <div class="item"><span class="label">Company Name</span><span class="value">{{ clientDetails.client_org|default:"Personal/Individual"}}</span></div>
-          <div class="item"><span class="label">Client Type</span><span class="value">{{ clientDetails.client_lane_type }}</span></div>
+          <div class="item"><span class="label">Full Name</span><span class="value">{{ client.client_firstname }} {{ client.client_lastname }}</span></div>
+          <div class="item"><span class="label">Gender</span><span class="value">{{ client.client_gender|default:"---" }}</span></div>
+          <div class="item"><span class="label">Contact No.</span><span class="value">{{ client.client_contact|default:"---" }}</span></div>
+          <div class="item"><span class="label">Company Name</span><span class="value">{{ client.client_org|default:"Personal/Individual" }}</span></div>
+          <div class="item"><span class="label">Client Type</span><span class="value">{{ client.client_lane_type|default:"---" }}</span></div>
         </div>
       </div>
     </section>
@@ -198,33 +198,33 @@
     <section>
       <h4>Transaction Details</h4>
       <div class="meta decoration">
-        <div class="item"><span class="label">Transaction Type</span><span class="value">{{ divisionLog.transaction_type }}</span></div>
+        <div class="item"><span class="label">Transaction Type</span><span class="value">{{ transaction.transaction_type|default:"---" }}</span></div>
       </div>
       <div class="meta">
-        <div class="item"><span class="label">Transaction Details</span><span class="value">{{ divisionLog.transaction_details}}</span></div>
+        <div class="item"><span class="label">Transaction Details</span><span class="value">{{ transaction.details|default:"---" }}</span></div>
       </div>
     </section>
     
     <section>
-      {% if divisionLog.service_id_id != None %}
+      {% if services %}
       <h4>Service Avail</h4>
         <div class="meta decoration">
-          <div class="item"><span class="label">Service Name</span><span class="value">{{ services.service_name }}</span></div>
+          <div class="item"><span class="label">Service Name</span><span class="value">{{ services.service_name|default:"---" }}</span></div>
         </div>
         <div class="meta decoration">
-          <div class="item"><span class="label">Classfication</span><span class="value">{{ services.classification }}</span></div>
+          <div class="item"><span class="label">Classification</span><span class="value">{{ services.classification|default:"---" }}</span></div>
         </div>
         <div class="meta">
-          <div class="item"><span class="label">Deficiencies</span><span class="value">{{ divisionLog.deficiencies|default:"None" }}</span></div>
+          <div class="item"><span class="label">Deficiencies</span><span class="value">{{ transaction.deficiency_details|default:"None" }}</span></div>
         </div>        
       {% endif %}
       <h4>Remarks</h4>
         <div class="meta decoration">
-          <div class="item"><span class="label">Remarks</span><span class="value">{{ divisionLog.remarks }}</span></div>
+          <div class="item"><span class="label">Remarks</span><span class="value">{{ transaction.remarks|default:"---" }}</span></div>
         </div>
         <div class="meta">
-          <div class="item"><span class="label">Process Owner</span><span class="value">{{ account.first_name }} {{ account.last_name }} - {{ account.position }}</span></div>
-          <div class="item"><span class="label">CSM/CSS</span><span class="value">{{ divisionLog.form }}</span></div>
+          <div class="item"><span class="label">Completed By</span><span class="value">{{ completed_by_name|default:"---" }}</span></div>
+          <div class="item"><span class="label">CSM/CSS</span><span class="value">{{ transaction.survey_form|default:"---" }}</span></div>
         </div>
     </section>
 
@@ -238,4 +238,9 @@
     </div>
   </main>
 </body>
+<script>
+  window.addEventListener("load", function () {
+    window.print();
+  });
+</script>
 {% endblock %}
