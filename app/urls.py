@@ -9,9 +9,15 @@ from .views_ import (
     que_display,
     dashboard,
     loginViews,
+    service_management,
 )
 
 urlpatterns = [
+    path(
+        "services",
+        service_management.service_management_page,
+        name="service_management",
+    ),
     path(
         "transaction", all_transactions.transaction_logs_page, name="transaction_logs"
     ),

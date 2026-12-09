@@ -5,7 +5,7 @@
         <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
       </svg>
     </button>
-    <h1 class="text-lg font-semibold text-gray-900 dark:text-white">{% if request.resolver_match.url_name == "performance" %}Performance{% else %}Dashboard{% endif %}</h1>
+    <h1 class="text-lg font-semibold text-gray-900 dark:text-white">{% if request.resolver_match.url_name == "performance" %}Performance{% elif request.resolver_match.url_name == "service_management" or request.resolver_match.url_name == "services_" %}Services{% else %}Dashboard{% endif %}</h1>
   </div>
 
   <div class="flex items-center gap-3">

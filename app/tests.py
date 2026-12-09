@@ -12,6 +12,7 @@ from .models import (
     ActivityLog,
     ClientDetails,
     Division,
+    ServicesDetails,
     TransactionLog,
     Unit,
 )
@@ -645,4 +646,120 @@ class AcknowledgementReceiptTests(TestCase):
         self.assertEqual(
             response.json()["receipt_url"],
             reverse("acknowledgement_receipt", args=[transaction.uid]),
+        )
+
+
+@override_settings(
+    STORAGES={
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {
+            "BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"
+        },
+    }
+)
+class ServiceManagementTests(TestCase):
+    def setUp(self):
+        user = User.objects.create_user(username="service-admin")
+        AccountDetails.objects.create(user=user, role="SUPER_ADMIN")
+        self.client.force_login(user)
+
+    def test_service_page_displays_database_services_and_active_count(self):
+        ServicesDetails.objects.create(
+            service_name="Active Service",
+            division="Records",
+            is_active=True,
+        )
+        ServicesDetails.objects.create(
+            service_name="Inactive Service",
+            division="Records",
+            is_active=False,
+        )
+
+        response = self.client.get(reverse("service_management"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Active Service")
+        self.assertContains(response, "Inactive Service")
+        self.assertEqual(response.context["active_count"], 1)
+        self.assertEqual(response.context["total_count"], 2)
+
+    def test_service_can_be_added_edited_and_activated_or_deactivated(self):
+        add_response = self.client.post(
+            reverse("service_management"),
+            {
+                "service_name": "Permit Request",
+                "category": "External",
+                "division": "Records",
+                "unit": "Applications",
+                "classification": "Simple",
+                "type_transaction": "New",
+                "processing_time_minutes": "30",
+                "link": "",
+                "is_active": "on",
+            },
+        )
+        self.assertRedirects(add_response, reverse("service_management"))
+        service = ServicesDetails.objects.get(service_name="Permit Request")
+        self.assertEqual(service.processing_time.total_seconds(), 1800)
+        self.assertTrue(service.is_active)
+
+        edit_response = self.client.post(
+            reverse("service_management"),
+            {
+                "service_id": service.pk,
+                "service_name": "Updated Permit",
+                "category": "Internal",
+                "division": "Legal",
+                "unit": "",
+                "classification": "Complex",
+                "type_transaction": "",
+                "processing_time_minutes": "120",
+                "link": "",
+            },
+        )
+        self.assertRedirects(edit_response, reverse("service_management"))
+        service.refresh_from_db()
+        self.assertEqual(service.service_name, "Updated Permit")
+        self.assertEqual(service.division, "Legal")
+        self.assertEqual(service.processing_time.total_seconds(), 7200)
+        self.assertFalse(service.is_active)
+
+        toggle_response = self.client.post(
+            reverse("service_management"),
+            {"action": "toggle_status", "service_id": service.pk},
+        )
+        self.assertRedirects(toggle_response, reverse("service_management"))
+        service.refresh_from_db()
+        self.assertTrue(service.is_active)
+
+    def test_available_services_api_excludes_inactive_services(self):
+        division = Division.objects.create(name="Records")
+        unit = Unit.objects.create(name="Applications")
+        user = User.objects.create_user(username="service-staff")
+        AccountDetails.objects.create(
+            user=user,
+            role="STAFF",
+            division=division,
+            unit=unit,
+        )
+        ServicesDetails.objects.create(
+            service_name="Visible Service",
+            division=division.name,
+            unit=unit.name,
+            is_active=True,
+        )
+        ServicesDetails.objects.create(
+            service_name="Hidden Service",
+            division=division.name,
+            unit=unit.name,
+            is_active=False,
+        )
+
+        self.client.force_login(user)
+        response = self.client.get(reverse("available_services_api"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [service["name"] for service in response.json()["services"]],
+            ["Visible Service"],
         )

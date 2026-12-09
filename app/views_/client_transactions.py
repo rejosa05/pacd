@@ -802,10 +802,10 @@ def organizations_api(request):
 @login_required
 def available_services_api(request):
     profile = request.user.account_profile
-    print(profile)
     services = ServicesDetails.objects.filter(
         division=profile.division,
         unit=profile.unit,
+        is_active=True,
     ).order_by("service_name")
 
     data = [

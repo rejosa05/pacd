@@ -172,9 +172,21 @@ class ServicesDetails(models.Model):
         default=timedelta(days=1), null=True, blank=True
     )
     link = models.CharField(max_length=100, null=True, blank=True)
+    is_active = models.BooleanField(default=True)
 
     def __str__(self):
         return f"{self.service_name}"
+
+    @property
+    def processing_time_display(self):
+        if self.processing_time is None:
+            return "Not set"
+        total_minutes = int(self.processing_time.total_seconds() // 60)
+        if total_minutes % 1440 == 0:
+            return f"{total_minutes // 1440} day(s)"
+        if total_minutes % 60 == 0:
+            return f"{total_minutes // 60} hour(s)"
+        return f"{total_minutes} minute(s)"
 
     def save(self, *args, **kwargs):
         self.service_name = self.service_name.title()

@@ -1,7 +1,7 @@
 from django.contrib import admin
 from django.urls import include, path
-from app.views import logs, services
-from app.views_ import loginViews
+from app.views import logs
+from app.views_ import loginViews, service_management
 
 urlpatterns = [
     path('admin/', admin.site.urls),
@@ -18,5 +18,5 @@ urlpatterns = [
 
     path('logs_', logs, name="logs_"),
     
-    path('services_', services, name="services_")
+    path('services_', service_management.service_management_page, name="services_")
 ]
