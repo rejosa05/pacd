@@ -2,7 +2,7 @@ import json
 from datetime import datetime
 
 from django.contrib.auth.decorators import login_required
-from django.db.models import Q, Count
+from django.db.models import OuterRef, Q, Subquery
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
@@ -51,6 +51,15 @@ def transaction_logs_api(request):
         "pacd_officer",
         "process_owner",
         "service",
+    ).annotate(
+        date_resolved=Subquery(
+            ActivityLog.objects.filter(
+                transaction_id=OuterRef("pk"),
+                action__in=("SERVE", "CATERED"),
+            )
+            .order_by("-created_at")
+            .values("created_at")[:1]
+        )
     ).order_by("-created_at")
 
     profile = request.user.account_profile
@@ -154,8 +163,6 @@ def transaction_logs_api(request):
         process_owner = ""
 
         client_name = ""
-        year = timezone.localdate().strftime("%Y")
-
         process_owner = ""
         if log.process_owner:
             first_name = log.process_owner.first_name or ""
@@ -191,7 +198,8 @@ def transaction_logs_api(request):
         data.append(
             {
                 "uid": str(log.uid),
-                "transaction_no": f"TRX-{year}-{log.id}",
+                "transaction_no": f"TRX-{log.created_at:%Y}-{log.id}",
+                "client_id": log.client_id,
                 "client": client_name,
                 "queue_no": getattr(log.client, "client_queue_no", ""),
                 "action": log.action,
@@ -206,6 +214,14 @@ def transaction_logs_api(request):
                     log.forwarded_unit.name if log.forwarded_unit else ""
                 ),
                 "forwarded_to": forwarded_to,
+                "division_unit": " / ".join(
+                    item
+                    for item in (
+                        log.forwarded_division.name if log.forwarded_division else "",
+                        log.forwarded_unit.name if log.forwarded_unit else "",
+                    )
+                    if item
+                ),
                 "citizen_charter": (log.citizen_charter or ""),
                 "service": (str(log.service) if log.service else ""),
                 "has_deficiency": (log.has_deficiency or ""),
@@ -218,6 +234,11 @@ def transaction_logs_api(request):
                 "process_owner": (process_owner if log.process_owner else ""),
                 "created_at": timezone.localtime(log.created_at).strftime(
                     "%b %d, %Y %I:%M %p"
+                ),
+                "date_resolved": (
+                    timezone.localtime(log.date_resolved).strftime("%Y-%m-%d %H:%M:%S")
+                    if log.date_resolved
+                    else ""
                 ),
             }
         )

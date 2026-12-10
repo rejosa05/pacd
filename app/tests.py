@@ -407,6 +407,73 @@ class ActivityLogsPageTests(TestCase):
         self.assertContains(second_page, "Activity 0")
 
 
+class TransactionLogsApiTests(TestCase):
+    def test_api_exposes_csv_fields_and_completion_date(self):
+        user = User.objects.create_user(username="pacd-officer")
+        AccountDetails.objects.create(user=user, role="SUPER_ADMIN")
+        self.client.force_login(user)
+
+        division = Division.objects.create(name="Records Division")
+        unit = Unit.objects.create(name="Archive Unit")
+        client = ClientDetails.objects.create(
+            client_firstname="CSV",
+            client_lastname="Client",
+        )
+        resolved_at = timezone.now() - timedelta(minutes=5)
+        transaction = TransactionLog.objects.create(
+            client=client,
+            action="Served",
+            transaction_type="Document request",
+            details="Requested a certified copy",
+            citizen_charter="Yes",
+            forwarded_division=division,
+            forwarded_unit=unit,
+            process_owner=user,
+            pacd_officer=user,
+            transaction_status="Served",
+            survey_form="CSM",
+        )
+        ActivityLog.objects.create(
+            user=user,
+            action="SERVE",
+            module="TransactionLog",
+            transaction=transaction,
+            client=client,
+        )
+        ActivityLog.objects.filter(transaction=transaction).update(
+            created_at=resolved_at
+        )
+        unresolved_transaction = TransactionLog.objects.create(
+            client=client,
+            action="Serving",
+            transaction_status="Serving",
+        )
+
+        response = self.client.get(reverse("transaction_logs_api"))
+
+        self.assertEqual(response.status_code, 200)
+        logs = {item["uid"]: item for item in response.json()["logs"]}
+        resolved_log = logs[str(transaction.uid)]
+        self.assertEqual(
+            resolved_log["transaction_no"],
+            f"TRX-{transaction.created_at:%Y}-{transaction.pk}",
+        )
+        self.assertEqual(resolved_log["client_id"], client.pk)
+        self.assertEqual(resolved_log["transaction_type"], "Document request")
+        self.assertEqual(resolved_log["details"], "Requested a certified copy")
+        self.assertEqual(resolved_log["citizen_charter"], "Yes")
+        self.assertEqual(resolved_log["pacd_officer"], user.username)
+        self.assertEqual(resolved_log["division_unit"], "Records Division / Archive Unit")
+        self.assertEqual(resolved_log["process_owner"], user.username)
+        self.assertEqual(resolved_log["transaction_status"], "Served")
+        self.assertEqual(resolved_log["survey_form"], "CSM")
+        self.assertEqual(
+            resolved_log["date_resolved"],
+            timezone.localtime(resolved_at).strftime("%Y-%m-%d %H:%M:%S"),
+        )
+        self.assertEqual(logs[str(unresolved_transaction.uid)]["date_resolved"], "")
+
+
 class TransactionLogDetailTests(TestCase):
     def test_detail_includes_chronological_transaction_history(self):
         user = User.objects.create_user(username="processor")

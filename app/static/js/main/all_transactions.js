@@ -798,86 +798,39 @@ async function exportCurrentPage() {
 
   try {
     let logsToExport = [];
+    let page = 1;
+    let totalPages = 1;
 
-    // =====================================================
-    // NO DATE FILTER = EXPORT ALL TRANSACTIONS
-    // =====================================================
-    if (!dateFrom && !dateTo) {
-      let page = 1;
-      let totalPages = 1;
+    do {
+      const params = new URLSearchParams({
+        page: page,
+        search: search,
+        status: status,
+        date_from: dateFrom,
+        date_to: dateTo,
+      });
 
-      do {
-        const params = new URLSearchParams({
-          page: page,
-          search: search,
-          status: status,
-          date_from: "",
-          date_to: "",
-        });
+      const response = await fetch(`${window.transactionLogsConfig.apiUrl}?${params.toString()}`, {
+        method: "GET",
+        headers: {
+          "X-Requested-With": "XMLHttpRequest",
+        },
+      });
 
-        const response = await fetch(`${window.transactionLogsConfig.apiUrl}?${params.toString()}`, {
-          method: "GET",
-          headers: {
-            "X-Requested-With": "XMLHttpRequest",
-          },
-        });
+      if (!response.ok) {
+        throw new Error("Failed to load transactions for export.");
+      }
 
-        if (!response.ok) {
-          throw new Error("Failed to load transactions for export.");
-        }
+      const data = await response.json();
 
-        const data = await response.json();
+      if (!data.success) {
+        throw new Error("Unable to load transactions for export.");
+      }
 
-        if (!data.success) {
-          throw new Error("Unable to load transactions for export.");
-        }
-
-        logsToExport.push(...(data.logs || []));
-
-        totalPages = data.pagination?.total_pages || 1;
-        page++;
-      } while (page <= totalPages);
-    }
-
-    // =====================================================
-    // WITH DATE FILTER = EXPORT FILTERED TRANSACTIONS
-    // =====================================================
-    else {
-      let page = 1;
-      let totalPages = 1;
-
-      do {
-        const params = new URLSearchParams({
-          page: page,
-          search: search,
-          status: status,
-          date_from: dateFrom,
-          date_to: dateTo,
-        });
-
-        const response = await fetch(`${window.transactionLogsConfig.apiUrl}?${params.toString()}`, {
-          method: "GET",
-          headers: {
-            "X-Requested-With": "XMLHttpRequest",
-          },
-        });
-
-        if (!response.ok) {
-          throw new Error("Failed to load filtered transactions.");
-        }
-
-        const data = await response.json();
-
-        if (!data.success) {
-          throw new Error("Unable to load filtered transactions.");
-        }
-
-        logsToExport.push(...(data.logs || []));
-
-        totalPages = data.pagination?.total_pages || 1;
-        page++;
-      } while (page <= totalPages);
-    }
+      logsToExport.push(...(data.logs || []));
+      totalPages = data.pagination?.total_pages || 1;
+      page++;
+    } while (page <= totalPages);
 
     // =====================================================
     // NOTHING TO EXPORT
@@ -890,13 +843,37 @@ async function exportCurrentPage() {
     // =====================================================
     // CSV HEADERS
     // =====================================================
-    const headers = ["Transctions No.", "Queue", "Client", "Transaction", "Action", "Status", "Forwarded to", "Process Owner", "Logged"];
+    const headers = [
+      "Transaction Number",
+      "Client ID",
+      "Transaction Type",
+      "Transaction Details",
+      "CC (Yes/No)",
+      "PACD Officer",
+      "Division/Unit",
+      "Process Owner",
+      "Status",
+      "Form",
+      "Date Resolved",
+    ];
 
     // =====================================================
     // CSV ROWS
     // =====================================================
     const rows = logsToExport.map(function (log) {
-      return [log.queue_no, log.client, log.transaction_type, log.action, log.transaction_status, log.pacd_officer, log.process_owner, log.forwarded_to, log.survey_form, log.created_at].map(
+      return [
+        log.transaction_no,
+        log.client_id,
+        log.transaction_type,
+        log.details,
+        log.citizen_charter,
+        log.pacd_officer,
+        log.division_unit,
+        log.process_owner,
+        log.transaction_status,
+        log.survey_form,
+        log.date_resolved,
+      ].map(
         function (value) {
           return `"${String(value ?? "").replace(/"/g, '""')}"`;
         },
