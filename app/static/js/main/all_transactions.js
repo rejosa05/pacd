@@ -865,7 +865,7 @@ async function exportCurrentPage() {
         log.transaction_no,
         log.client_id,
         log.transaction_type,
-        log.details,
+        log.service || log.details,
         log.citizen_charter,
         log.pacd_officer,
         log.division_unit,
